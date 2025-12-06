@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>R2 JSON Manager (V2)</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f4f4f4; display: flex; justify-content: center; padding: 20px; }
+        .container { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); width: 100%; max-width: 600px; }
+        h2 { text-align: center; color: #333; margin-bottom: 20px; }
+        
+        .section-title { font-size: 14px; font-weight: bold; color: #666; margin-top: 20px; border-bottom: 2px solid #eee; padding-bottom: 5px; margin-bottom: 10px;}
+
+        .input-group { margin-bottom: 10px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; color: #555; font-size: 14px;}
+        input, textarea { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; font-size: 14px; }
+        input:focus, textarea:focus { border-color: #0070f3; outline: none; }
+
+        .btn-row { display: flex; gap: 10px; margin-top: 15px; }
+        button { flex: 1; padding: 12px; border: none; border-radius: 6px; font-size: 14px; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        
+        .btn-primary { background-color: #0070f3; color: white; }
+        .btn-success { background-color: #28a745; color: white; }
+        .btn-warning { background-color: #f5a623; color: white; }
+        .btn-danger { background-color: #dc3545; color: white; }
+
+        .preview-area { margin-top: 15px; background: #1e1e1e; color: #0f0; padding: 15px; border-radius: 6px; overflow-x: auto; font-family: monospace; white-space: pre-wrap; word-break: break-all; min-height: 80px; font-size: 12px; }
+        .status { text-align: center; margin-top: 10px; color: #28a745; font-weight: bold; height: 20px; font-size: 14px;}
+        
+        .counter { text-align: center; margin-bottom: 10px; color: #0070f3; font-weight: bold; font-size: 16px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>R2 JSON Manager V2</h2>
+
+    <div class="section-title">📂 LOAD OLD JSON (Optional)</div>
+    <textarea id="importData" rows="3" placeholder='Paste your existing JSON here to add more accounts...'></textarea>
+    <div class="btn-row">
+        <button class="btn-warning" onclick="importJSON()">📥 Load Old JSON</button>
+    </div>
+
+    <hr style="margin: 20px 0; border: 0; border-top: 1px solid #eee;">
+
+    <div class="section-title">➕ ADD NEW ACCOUNT</div>
+    <div class="counter">Next ID: <span id="nextId">1</span></div>
+
+    <div class="input-group">
+        <input type="text" id="accountId" placeholder="Account ID" autocomplete="off">
+    </div>
+    <div class="input-group">
+        <input type="text" id="accessKeyId" placeholder="Access Key ID" autocomplete="off">
+    </div>
+    <div class="input-group">
+        <input type="text" id="secretAccessKey" placeholder="Secret Access Key" autocomplete="off">
+    </div>
+    <div class="input-group">
+        <input type="text" id="bucketName" placeholder="Bucket Name" autocomplete="off">
+    </div>
+
+    <div class="btn-row">
+        <button class="btn-primary" onclick="addAccount()">Add Account</button>
+        <button class="btn-danger" onclick="resetAll()">Reset All</button>
+    </div>
+
+    <div class="section-title">📋 FINAL JSON OUTPUT</div>
+    <div class="preview-area" id="jsonOutput">{}</div>
+    
+    <div class="btn-row">
+        <button class="btn-success" onclick="copyJSON()">Copy JSON</button>
+    </div>
+    <div class="status" id="statusMsg"></div>
+</div>
+
+<script>
+    let accounts = {};
+    let currentId = 1;
+
+    function importJSON() {
+        const inputStr = document.getElementById('importData').value.trim();
+        if (!inputStr) return alert("Please paste JSON first!");
+
+        try {
+            const parsed = JSON.parse(inputStr);
+            accounts = parsed;
+            
+            // Find highest ID to continue from
+            const ids = Object.keys(accounts).map(Number).filter(n => !isNaN(n));
+            if (ids.length > 0) {
+                currentId = Math.max(...ids) + 1;
+            } else {
+                currentId = 1;
+            }
+
+            updateUI();
+            showStatus("✅ Old JSON Loaded! Ready to add more.");
+        } catch (e) {
+            alert("Invalid JSON format! Please check your pasted text.");
+        }
+    }
+
+    function addAccount() {
+        const accId = document.getElementById('accountId').value.trim();
+        const accessKey = document.getElementById('accessKeyId').value.trim();
+        const secretKey = document.getElementById('secretAccessKey').value.trim();
+        const bucket = document.getElementById('bucketName').value.trim();
+
+        if (!accId || !accessKey || !secretKey || !bucket) {
+            return alert("Please fill in all fields!");
+        }
+
+        // Add to object
+        accounts[currentId.toString()] = {
+            accountId: accId,
+            accessKeyId: accessKey,
+            secretAccessKey: secretKey,
+            bucketName: bucket
+        };
+
+        // Clear inputs (keep bucket as it's often same)
+        document.getElementById('accountId').value = '';
+        document.getElementById('accessKeyId').value = '';
+        document.getElementById('secretAccessKey').value = '';
+        
+        currentId++;
+        updateUI();
+        showStatus(`Account added! Next ID: ${currentId}`);
+    }
+
+    function updateUI() {
+        document.getElementById('nextId').innerText = currentId;
+        document.getElementById('jsonOutput').textContent = JSON.stringify(accounts, null, 0); // Minified for Copy
+    }
+
+    function copyJSON() {
+        const jsonString = document.getElementById('jsonOutput').textContent;
+        if (jsonString === '{}') return alert("Nothing to copy!");
+
+        navigator.clipboard.writeText(jsonString).then(() => {
+            showStatus("✅ Copied to Clipboard!");
+        }).catch(() => showStatus("❌ Copy Failed"));
+    }
+
+    function resetAll() {
+        if(confirm("Clear everything?")) {
+            accounts = {};
+            currentId = 1;
+            document.getElementById('importData').value = '';
+            updateUI();
+            showStatus("Reset Done.");
+        }
+    }
+
+    function showStatus(msg) {
+        const el = document.getElementById('statusMsg');
+        el.innerText = msg;
+        setTimeout(() => el.innerText = '', 3000);
+    }
+</script>
+
+</body>
+</html>
